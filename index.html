@@ -164,9 +164,13 @@ p{line-height:1.6}
 .item:last-child{border-bottom:0}
 .chk{flex:none;width:28px;height:28px;min-height:0;padding:0;border-radius:8px;background:#fff;border:2px solid #9bb0a5;color:#fff;font-size:17px;line-height:1;display:flex;align-items:center;justify-content:center}
 .item.done .chk{background:#176a58;border-color:#176a58}
-.itxt{flex:1;min-width:0;cursor:pointer}
-.itxt b{display:block;font-size:15px;overflow-wrap:anywhere}
-.itxt small{display:block;font-size:11.5px;color:#7a8f85;margin-top:2px;overflow-wrap:anywhere}
+.itxt{flex:1;min-width:0;cursor:pointer;display:flex;align-items:baseline;gap:8px}
+.itxt b{flex:0 1 auto;min-width:0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.itxt small{flex:1 1 0;min-width:0;font-size:11.5px;color:#7a8f85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.itag{flex:none;font-size:11px;font-weight:700;padding:3px 9px;border-radius:11px;background:#eef3f0;color:#62766d}
+.itag.a1{background:#e3eefb;color:#1a5f9e}
+.itag.a2{background:#fbe6ee;color:#b23a68}
+.itemwho{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .item.done .itxt b{text-decoration:line-through;color:#8aa095;font-weight:500}
 .dsec{margin:24px 4px 0;font-size:14px;font-weight:700;color:#62766d;border-top:2px dashed #d6e2db;padding-top:14px}
 .addbar{position:fixed;left:12px;right:12px;bottom:calc(90px + env(safe-area-inset-bottom));max-width:576px;margin:auto;z-index:25}
@@ -357,6 +361,8 @@ p{line-height:1.6}
     <form id="itemForm">
       <label style="margin-top:12px">カテゴリ</label>
       <div class="itemcats" id="iCats"></div>
+      <label>担当</label>
+      <div class="itemwho" id="iWho"></div>
       <label for="iName">名称</label><input id="iName" maxlength="100" required placeholder="例：バナナ" autocomplete="off">
       <label for="iMemo">メモ（任意）</label><input id="iMemo" maxlength="200" placeholder="例：残り2個" autocomplete="off">
       <div id="iMsg" class="muted" style="margin-top:8px;min-height:18px;color:#16543e"></div>
@@ -700,14 +706,15 @@ $('next').addEventListener('click',()=>shift(1));
 
 /* ---------- 買い物・TODOリスト ---------- */
 const LIST_CATS=['食品','日用品','雑貨','TODO'];
-let items=[],itemFilter='all',itemEditing=null,itemCat='食品',itemsError='';
+const WHO=['共通','さかひろ','えり'];
+let items=[],itemFilter='all',itemEditing=null,itemCat='食品',itemWho='共通',itemsError='';
 async function loadItems(){
   const since=new Date();since.setMonth(since.getMonth()-1);
   try{
-    const data=await api('/rest/v1/shopping_items?select=id,category,name,memo,created_at,done,done_at&or=(done.eq.false,done_at.gte.'+encodeURIComponent(since.toISOString().slice(0,19)+'Z')+')&order=created_at.asc&limit=1000');
+    const data=await api('/rest/v1/shopping_items?select=id,category,name,memo,assignee,created_at,done,done_at&or=(done.eq.false,done_at.gte.'+encodeURIComponent(since.toISOString().slice(0,19)+'Z')+')&order=created_at.asc&limit=1000');
     if(!Array.isArray(data))throw Error('データ形式が不正です');
     items=data;itemsError='';
-  }catch(e){itemsError=/shopping_items|relation|schema cache|PGRST205|404/i.test(e.message)?'買い物リスト用のテーブル（shopping_items）がまだありません。Supabase で作成用のSQLを実行してください。':e.message}
+  }catch(e){itemsError=/assignee/i.test(e.message)?'担当タグ用の列（assignee）がまだありません。Supabase で次のSQLを実行してください：alter table public.shopping_items add column assignee text not null default \'共通\';':/shopping_items|relation|schema cache|PGRST205|404/i.test(e.message)?'買い物リスト用のテーブル（shopping_items）がまだありません。Supabase で作成用のSQLを実行してください。':e.message}
   renderList();
 }
 function itemRow(i){
@@ -718,7 +725,8 @@ function itemRow(i){
   const b=document.createElement('b');b.textContent=i.name;tx.append(b);
   if(i.memo){const s=document.createElement('small');s.textContent=i.memo;tx.append(s)}
   tx.addEventListener('click',()=>openItem(i));
-  row.append(chk,tx);return row;
+  const who=i.assignee||'共通',tag=document.createElement('span');tag.className='itag'+(who==='さかひろ'?' a1':who==='えり'?' a2':'');tag.textContent=who;
+  row.append(chk,tx,tag);return row;
 }
 function renderList(){
   for(const b of $('itemFilter').querySelectorAll('button'))b.classList.toggle('on',b.dataset.v===itemFilter);
@@ -741,13 +749,15 @@ async function toggleDone(i){
   }catch(e){Object.assign(i,prev);renderList();message(e.message,true)}
 }
 function renderItemCats(){const box=$('iCats');box.replaceChildren();for(const c of LIST_CATS)box.append(chip(c,c===itemCat,e=>{itemCat=c;for(const y of box.children)y.classList.toggle('on',y===e.currentTarget)}))}
+function renderItemWho(){const box=$('iWho');box.replaceChildren();for(const w of WHO)box.append(chip(w,w===itemWho,e=>{itemWho=w;for(const y of box.children)y.classList.toggle('on',y===e.currentTarget)}))}
 function openItem(i){
   itemEditing=i||null;
   itemCat=i?i.category:(LIST_CATS.includes(itemFilter)?itemFilter:itemCat);
+  if(i)itemWho=WHO.includes(i.assignee)?i.assignee:'共通';
   $('iName').value=i?i.name:'';$('iMemo').value=i?(i.memo||''):'';
   $('iTitle').textContent=i?'編集':(itemCat==='TODO'?'TODOを追加':'買うものを追加');
   $('iSave').textContent=i?'保存する':'追加する';$('iDelete').classList.toggle('hide',!i);$('iMsg').textContent='';
-  renderItemCats();$('itemWrap').classList.remove('hide');if(!i)$('iName').focus();
+  renderItemCats();renderItemWho();$('itemWrap').classList.remove('hide');if(!i)$('iName').focus();
 }
 function closeItem(){$('itemWrap').classList.add('hide');itemEditing=null}
 $('addItemBtn').addEventListener('click',()=>openItem(null));
@@ -759,11 +769,11 @@ $('itemForm').addEventListener('submit',async e=>{
   $('iSave').disabled=true;
   try{
     if(itemEditing){
-      const res=await api('/rest/v1/shopping_items?id=eq.'+encodeURIComponent(itemEditing.id),{method:'PATCH',prefer:'return=representation',body:{category:itemCat,name,memo}});
+      const res=await api('/rest/v1/shopping_items?id=eq.'+encodeURIComponent(itemEditing.id),{method:'PATCH',prefer:'return=representation',body:{category:itemCat,name,memo,assignee:itemWho}});
       if(!Array.isArray(res)||res.length!==1)throw Error('更新できませんでした');
       Object.assign(itemEditing,res[0]);closeItem();renderList();message('更新しました ✓');
     }else{
-      const res=await api('/rest/v1/shopping_items',{method:'POST',prefer:'return=representation',body:{category:itemCat,name,memo,created_by:session.user.id}});
+      const res=await api('/rest/v1/shopping_items',{method:'POST',prefer:'return=representation',body:{category:itemCat,name,memo,assignee:itemWho,created_by:session.user.id}});
       if(!Array.isArray(res)||res.length!==1)throw Error('追加できませんでした');
       items.push(res[0]);itemsError='';renderList();
       $('iName').value='';$('iMemo').value='';$('iMsg').textContent=`追加しました：${itemCat} ／ ${name}`;$('iName').focus();
