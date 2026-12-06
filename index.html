@@ -125,6 +125,28 @@ p{line-height:1.6}
 .tabbar button{flex:1;background:transparent;color:#7a8f85;border-radius:0;min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;padding:6px 0}
 .tabbar button .ico{font-size:22px;line-height:1}
 .tabbar button.on{color:#176a58}
+.tabbar{align-items:center}
+.tabbar button.fab{flex:none;width:62px;height:62px;min-height:0;margin:-22px 18px 4px;padding:0;border-radius:50%;background:#176a58;color:#fff;border:4px solid #fff;box-shadow:0 4px 14px #176a5859;justify-content:center}
+.tabbar button.fab.on{background:#0f5646;color:#fff}
+
+/* report */
+.rep .monthbar{margin:0 0 8px}
+.rep .monthbar .mt{text-align:center;line-height:1.25}
+.rep .monthbar .mt small{display:block;font-size:11px;color:#7a8f85;font-weight:400}
+.rsum{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.rsum>div{background:#f6f9f7;border-radius:10px;padding:7px 10px;display:flex;justify-content:space-between;align-items:baseline;font-size:12px;color:#62766d}
+.rsum>div.wide{grid-column:1/3}
+.rsum strong{font-size:16px}
+.rtabs{display:flex;margin:12px 0 4px;border-bottom:2px solid #e0e9e4}
+.rtabs button{flex:1;background:transparent;color:#8aa095;border-radius:0;min-height:38px;border-bottom:3px solid transparent;margin-bottom:-2px}
+.rtabs button.on{color:#176a58;border-bottom-color:#176a58}
+.rchart{display:block;margin:6px auto;width:min(78%,300px);height:auto}
+.rrow{display:flex;align-items:center;gap:10px;padding:11px 2px;border-bottom:1px solid #eaf0ec;font-size:15px}
+.rrow:last-child{border-bottom:0}
+.rrow .dot{flex:none;width:12px;height:12px;border-radius:50%}
+.rrow .nm{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rrow .am{font-weight:700;white-space:nowrap}
+.rrow .pc{width:52px;text-align:right;color:#7a8f85;font-size:12px}
 </style>
 </head>
 <body>
@@ -201,6 +223,26 @@ p{line-height:1.6}
       </section>
     </div>
 
+    <!-- ===== タブ3: 月間レポート ===== -->
+    <div id="paneReport" class="hide">
+      <section class="card rep">
+        <div class="monthbar">
+          <button class="secondary" id="rPrev" type="button" aria-label="前の月">‹</button>
+          <strong class="mt"><span id="rMonthTitle"></span><small id="rRange"></small></strong>
+          <button class="secondary" id="rNext" type="button" aria-label="次の月">›</button>
+        </div>
+        <div class="rsum">
+          <div>支出<strong class="expense" id="rExp">0円</strong></div>
+          <div>収入<strong class="income" id="rInc">0円</strong></div>
+          <div class="wide">収支<strong id="rBal">0円</strong></div>
+        </div>
+        <div class="rtabs" id="rTabs"><button type="button" data-v="expense" class="on">支出</button><button type="button" data-v="income">収入</button></div>
+        <svg id="rChart" class="rchart" viewBox="0 0 200 200" role="img" aria-label="カテゴリ別の割合"></svg>
+        <div id="rList"></div>
+        <p id="rEmpty" class="muted hide" style="text-align:center">この月のデータはありません。</p>
+      </section>
+    </div>
+
     <!-- ===== タブ2: 入力 ===== -->
     <div id="paneInput" class="hide">
       <section class="card">
@@ -258,8 +300,9 @@ p{line-height:1.6}
 </div>
 
 <nav id="tabbar" class="tabbar hide" aria-label="メニュー">
-  <button type="button" data-tab="view" class="on"><span class="ico">📅</span>カレンダー・詳細</button>
-  <button type="button" data-tab="input"><span class="ico">✏️</span>入力</button>
+  <button type="button" data-tab="view" class="on"><span class="ico">📅</span>カレンダー</button>
+  <button type="button" data-tab="input" class="fab" aria-label="入力"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button type="button" data-tab="report"><span class="ico">📊</span>レポート</button>
 </nav>
 
 <script>
@@ -280,8 +323,8 @@ let curTab='view',curScreen='setup';
 function layout(){document.querySelector('main').classList.toggle('fixed',curScreen==='app'&&curTab==='view')}
 function show(id){curScreen=id;for(const x of ['setup','login','app'])$(x).classList.toggle('hide',x!==id);$('logout').classList.toggle('hide',id!=='app');$('tabbar').classList.toggle('hide',id!=='app');layout()}
 function saveSession(){if(session)sessionStorage.setItem(sessionKey,JSON.stringify(session));else sessionStorage.removeItem(sessionKey)}
-function setTab(name){curTab=name;layout();$('paneView').classList.toggle('hide',name!=='view');$('paneInput').classList.toggle('hide',name!=='input');for(const b of $('tabbar').querySelectorAll('button'))b.classList.toggle('on',b.dataset.tab===name);window.scrollTo(0,0)}
-for(const b of $('tabbar').querySelectorAll('button'))b.addEventListener('click',()=>{setTab(b.dataset.tab);if(b.dataset.tab==='view'&&session)load().catch(e=>message(e.message,true))});
+function setTab(name){curTab=name;layout();$('paneView').classList.toggle('hide',name!=='view');$('paneInput').classList.toggle('hide',name!=='input');$('paneReport').classList.toggle('hide',name!=='report');for(const b of $('tabbar').querySelectorAll('button'))b.classList.toggle('on',b.dataset.tab===name);window.scrollTo(0,0)}
+for(const b of $('tabbar').querySelectorAll('button'))b.addEventListener('click',()=>{setTab(b.dataset.tab);if(b.dataset.tab!=='input'&&session)load().catch(e=>message(e.message,true))});
 
 /* ---------- 入力フォーム ---------- */
 const CAT_LABEL={'光熱・通信費':'光熱・\n通信費'};
@@ -413,7 +456,50 @@ async function api(path,{method='GET',body=null,auth=true,prefer=null,retry=true
 async function refresh(){if(refreshPromise)return refreshPromise;refreshPromise=(async()=>{if(!session?.refresh_token)throw Error('再ログインしてください');const data=await api('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:{refresh_token:session.refresh_token},auth:false});session={...data,expires_at:Date.now()+data.expires_in*1000};saveSession()})();try{await refreshPromise}catch(e){session=null;saveSession();show('login');throw e}finally{refreshPromise=null}}
 function setSession(data){session={...data,expires_at:Date.now()+data.expires_in*1000};saveSession()}
 async function verify(){if(!session?.user?.id)throw Error('ユーザー情報がありません');const data=await api('/rest/v1/family_members?select=user_id&user_id=eq.'+encodeURIComponent(session.user.id));if(!Array.isArray(data)||data.length!==1)throw Error('家族メンバーに登録されていません');$('userLabel').textContent=session.user.email||''}
-async function load(){const [y,m]=month.split('-').map(Number);const start=`${y}-${String(m).padStart(2,'0')}-01`,end=new Date(Date.UTC(y,m,1)).toISOString().slice(0,10);const data=await api('/rest/v1/transactions?select=id,transaction_date,transaction_type,category,amount,memo,card_owner,created_by&transaction_date=gte.'+start+'&transaction_date=lt.'+end+'&order=transaction_date.desc,created_at.desc&limit=1000');if(!Array.isArray(data))throw Error('データ形式が不正です');rows=data;catOptions();render()}
+async function load(){const [y,m]=month.split('-').map(Number);const start=`${y}-${String(m).padStart(2,'0')}-01`,end=new Date(Date.UTC(y,m,1)).toISOString().slice(0,10);const data=await api('/rest/v1/transactions?select=id,transaction_date,transaction_type,category,amount,memo,card_owner,created_by&transaction_date=gte.'+start+'&transaction_date=lt.'+end+'&order=transaction_date.desc,created_at.desc&limit=1000');if(!Array.isArray(data))throw Error('データ形式が不正です');rows=data;catOptions();render();renderReport()}
+
+/* ---------- 月間レポート ---------- */
+let repType='expense';
+const REP_COLORS={'食費':'#f28c28','日用品':'#2fb36b','交際費':'#f5c518','住居費':'#3b6fd4','光熱・通信費':'#8e63d6','交通費':'#2ba5c4','医療費':'#e5586b','その他':'#9aa7a0','給与':'#2a8fd6','賞与':'#2fb36b','副収入':'#f5c518','臨時収入':'#8e63d6','娯楽':'#f5c518','光熱費':'#8e63d6','通信費':'#a98be0'};
+const REP_PAL=['#c2793d','#5fb3a1','#d96fa8','#6c8cff','#8aa14a'];
+const repColor=n=>REP_COLORS[n]||REP_PAL[[...n].reduce((a,c)=>a+c.charCodeAt(0),0)%REP_PAL.length];
+const yenR=n=>Math.round(n).toLocaleString('ja-JP')+'円';
+function renderReport(){
+  const [y,m]=month.split('-').map(Number),last=new Date(y,m,0).getDate();
+  $('rMonthTitle').textContent=`${y}年${m}月`;$('rRange').textContent=`(${m}月1日〜${m}月${last}日)`;
+  const sum=t=>rows.filter(r=>r.transaction_type===t).reduce((a,r)=>a+Number(r.amount),0);
+  const e=sum('expense'),i=sum('income'),bal=i-e;
+  $('rExp').textContent=yenR(e);$('rInc').textContent=yenR(i);
+  $('rBal').textContent=(bal<0?'-':'')+yenR(Math.abs(bal));$('rBal').className=bal<0?'expense':'balance';
+  const g=new Map();for(const r of rows)if(r.transaction_type===repType)g.set(r.category,(g.get(r.category)||0)+Number(r.amount));
+  const items=[...g.entries()].sort((a,b)=>b[1]-a[1]),total=items.reduce((a,x)=>a+x[1],0);
+  $('rEmpty').classList.toggle('hide',total>0);
+  const NS='http://www.w3.org/2000/svg',svg=$('rChart');svg.replaceChildren();
+  const mkc=(a)=>{const c=document.createElementNS(NS,'circle');for(const k in a)c.setAttribute(k,a[k]);return c};
+  const R=70,C=2*Math.PI*R;
+  if(!total){svg.append(mkc({cx:100,cy:100,r:R,fill:'none',stroke:'#e7efea','stroke-width':36}))}
+  else{
+    const grp=document.createElementNS(NS,'g');grp.setAttribute('transform','rotate(-90 100 100)');svg.append(grp);
+    const labels=[];let acc=0;
+    for(const [name,v] of items){const len=v/total*C,gap=items.length>1?Math.min(1.5,len*.2):0;
+      grp.append(mkc({cx:100,cy:100,r:R,fill:'none',stroke:repColor(name),'stroke-width':36,'stroke-dasharray':`${Math.max(0,len-gap)} ${C-Math.max(0,len-gap)}`,'stroke-dashoffset':-acc}));
+      if(v/total>=0.07){const a=(acc+len/2)/C*2*Math.PI-Math.PI/2;labels.push([name,100+R*Math.cos(a),100+R*Math.sin(a)])}
+      acc+=len}
+    for(const [name,x,yy] of labels){const t=document.createElementNS(NS,'text');t.setAttribute('x',x);t.setAttribute('y',yy);t.setAttribute('text-anchor','middle');t.setAttribute('dominant-baseline','central');t.setAttribute('fill','#fff');t.setAttribute('font-size','9.5');t.setAttribute('font-weight','700');t.textContent=name.length>5?name.slice(0,4)+'…':name;svg.append(t)}
+  }
+  const list=$('rList');list.replaceChildren();
+  for(const [name,v] of items){
+    const row=document.createElement('div');row.className='rrow';
+    const dot=document.createElement('span');dot.className='dot';dot.style.background=repColor(name);
+    const nm=document.createElement('span');nm.className='nm';nm.textContent=name;
+    const am=document.createElement('span');am.className='am';am.textContent=yenR(v);
+    const pc=document.createElement('span');pc.className='pc';pc.textContent=(v/total*100).toFixed(1)+' %';
+    row.append(dot,nm,am,pc);list.append(row);
+  }
+}
+for(const b of $('rTabs').querySelectorAll('button'))b.addEventListener('click',()=>{repType=b.dataset.v;for(const x of $('rTabs').querySelectorAll('button'))x.classList.toggle('on',x===b);renderReport()});
+$('rPrev').addEventListener('click',()=>shift(-1));
+$('rNext').addEventListener('click',()=>shift(1));
 
 /* ---------- 描画 ---------- */
 function render(){
