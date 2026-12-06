@@ -29,7 +29,11 @@ select:disabled{background:#eef3f0;color:#8aa095}
 .small{font-size:14px;padding:6px 12px;min-height:38px}
 .full{width:100%;margin-top:18px;min-height:52px;font-size:17px}
 .hide{display:none!important}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.grid2>*{min-width:0}
+input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;text-align:left;display:block}
+.quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.quick button{min-height:46px;font-size:16px;padding:6px 4px}
 
 /* toast */
 .message{position:fixed;left:12px;right:12px;bottom:calc(74px + env(safe-area-inset-bottom));max-width:576px;margin:auto;z-index:30;border-radius:12px;padding:12px 14px;background:#16543e;color:#fff;font-size:14px;box-shadow:0 6px 20px #0003}
@@ -168,9 +172,16 @@ p{line-height:1.6}
             <button type="button" data-v="expense" class="on">支出</button>
             <button type="button" data-v="income">収入</button>
           </div>
-          <div class="grid2">
-            <div><label for="date">日付</label><input id="date" type="date" required></div>
-            <div><label for="amount">金額（円）</label><input id="amount" type="number" min="0.01" max="9999999999.99" step="0.01" inputmode="decimal" placeholder="0" required></div>
+          <label for="date">日付</label><input id="date" type="date" required>
+          <label for="amount">金額（円）</label>
+          <input id="amount" type="number" min="0.01" max="9999999999.99" step="0.01" inputmode="decimal" placeholder="0" required style="font-size:20px;font-weight:700">
+          <div class="quick" id="quick">
+            <button type="button" class="secondary" data-add="100">+100</button>
+            <button type="button" class="secondary" data-add="500">+500</button>
+            <button type="button" class="secondary" data-add="1000">+1,000</button>
+            <button type="button" class="secondary" data-add="5000">+5,000</button>
+            <button type="button" class="secondary" data-add="10000">+1万</button>
+            <button type="button" class="danger" data-clear="1">クリア</button>
           </div>
           <label for="category">カテゴリ</label><select id="category"></select>
           <div id="cardOwnerWrap">
@@ -218,6 +229,7 @@ function categories(){const s=$('category');s.replaceChildren();for(const x of c
 function cardOwnerVisibility(){const isExpense=entryType==='expense';$('cardOwnerWrap').classList.toggle('hide',!isExpense);$('cardOwner').disabled=!isExpense;$('cardOwner').required=isExpense;if(!isExpense)$('cardOwner').value='共通'}
 for(const b of $('eType').querySelectorAll('button'))b.addEventListener('click',()=>{entryType=b.dataset.v;for(const x of $('eType').querySelectorAll('button'))x.classList.toggle('on',x===b);categories();cardOwnerVisibility()});
 categories();cardOwnerVisibility();
+for(const b of $('quick').querySelectorAll('button'))b.addEventListener('click',()=>{const a=$('amount');if(b.dataset.clear){a.value='';return}const v=Math.min((Number(a.value)||0)+Number(b.dataset.add),9999999999.99);a.value=String(Math.round(v*100)/100)});
 
 /* ---------- フィルタ ---------- */
 function catOptions(){const list=filter.type==='all'?[...new Set([...cats.expense,...cats.income])]:cats[filter.type];const s=$('fCat');s.replaceChildren();for(const v of ['all',...list]){const o=document.createElement('option');o.value=v;o.textContent=v==='all'?'すべて':v;s.append(o)}if(!list.includes(filter.cat))filter.cat='all';s.value=filter.cat}
