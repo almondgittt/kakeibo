@@ -147,6 +147,24 @@ p{line-height:1.6}
 .rrow .nm{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rrow .am{font-weight:700;white-space:nowrap}
 .rrow .pc{width:52px;text-align:right;color:#7a8f85;font-size:12px}
+.rrow{cursor:pointer}
+.rrow:active{background:#f3f7f5}
+.rrow .chev{flex:none;color:#a9bbb1;font-size:20px;line-height:1}
+.rdhd{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.rdhd button{flex:none;width:40px;height:40px;min-height:0;border-radius:50%;padding:0;font-size:22px;line-height:1}
+.rdhd strong{flex:1;text-align:center;font-size:15px;margin-right:48px}
+.rdchart{display:block;width:100%;height:auto;margin:4px 0 8px}
+.rdchart .hit{cursor:pointer}
+.dgroup{margin:0 -14px}
+.dgroup .dh{background:#f1f6f3;padding:6px 14px;font-size:12px;color:#62766d}
+.drow{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #eaf0ec;cursor:pointer}
+.drow:active{background:#f3f7f5}
+.drow .l{flex:1;min-width:0}
+.drow .l b{font-size:14px}
+.drow .l small{font-size:11px;color:#7a8f85;margin-left:4px}
+.drow .l div{font-size:11px;color:#7a8f85;margin-top:2px}
+.drow .am{font-weight:700;white-space:nowrap;font-size:15px}
+.drow .chev{color:#a9bbb1;font-size:20px;line-height:1}
 </style>
 </head>
 <body>
@@ -226,6 +244,7 @@ p{line-height:1.6}
     <!-- ===== タブ3: 月間レポート ===== -->
     <div id="paneReport" class="hide">
       <section class="card rep">
+       <div id="repMain">
         <div class="monthbar">
           <button class="secondary" id="rPrev" type="button" aria-label="前の月">‹</button>
           <strong class="mt"><span id="rMonthTitle"></span><small id="rRange"></small></strong>
@@ -240,6 +259,12 @@ p{line-height:1.6}
         <svg id="rChart" class="rchart" viewBox="0 0 200 200" role="img" aria-label="カテゴリ別の割合"></svg>
         <div id="rList"></div>
         <p id="rEmpty" class="muted hide" style="text-align:center">この月のデータはありません。</p>
+       </div>
+       <div id="repDetail" class="hide">
+        <div class="rdhd"><button class="secondary" id="rBack" type="button" aria-label="戻る">‹</button><strong id="rdTitle"></strong></div>
+        <svg id="rdChart" class="rdchart" viewBox="0 0 340 200" role="img" aria-label="月別の推移"></svg>
+        <div id="rdList"></div>
+       </div>
       </section>
     </div>
 
@@ -456,7 +481,7 @@ async function api(path,{method='GET',body=null,auth=true,prefer=null,retry=true
 async function refresh(){if(refreshPromise)return refreshPromise;refreshPromise=(async()=>{if(!session?.refresh_token)throw Error('再ログインしてください');const data=await api('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:{refresh_token:session.refresh_token},auth:false});session={...data,expires_at:Date.now()+data.expires_in*1000};saveSession()})();try{await refreshPromise}catch(e){session=null;saveSession();show('login');throw e}finally{refreshPromise=null}}
 function setSession(data){session={...data,expires_at:Date.now()+data.expires_in*1000};saveSession()}
 async function verify(){if(!session?.user?.id)throw Error('ユーザー情報がありません');const data=await api('/rest/v1/family_members?select=user_id&user_id=eq.'+encodeURIComponent(session.user.id));if(!Array.isArray(data)||data.length!==1)throw Error('家族メンバーに登録されていません');$('userLabel').textContent=session.user.email||''}
-async function load(){const [y,m]=month.split('-').map(Number);const start=`${y}-${String(m).padStart(2,'0')}-01`,end=new Date(Date.UTC(y,m,1)).toISOString().slice(0,10);const data=await api('/rest/v1/transactions?select=id,transaction_date,transaction_type,category,amount,memo,card_owner,created_by&transaction_date=gte.'+start+'&transaction_date=lt.'+end+'&order=transaction_date.desc,created_at.desc&limit=1000');if(!Array.isArray(data))throw Error('データ形式が不正です');rows=data;catOptions();render();renderReport()}
+async function load(){const [y,m]=month.split('-').map(Number);const start=`${y}-${String(m).padStart(2,'0')}-01`,end=new Date(Date.UTC(y,m,1)).toISOString().slice(0,10);const data=await api('/rest/v1/transactions?select=id,transaction_date,transaction_type,category,amount,memo,card_owner,created_by&transaction_date=gte.'+start+'&transaction_date=lt.'+end+'&order=transaction_date.desc,created_at.desc&limit=1000');if(!Array.isArray(data))throw Error('データ形式が不正です');rows=data;catOptions();render();renderReport();if(repDetail)refreshDetail()}
 
 /* ---------- 月間レポート ---------- */
 let repType='expense';
@@ -494,9 +519,76 @@ function renderReport(){
     const nm=document.createElement('span');nm.className='nm';nm.textContent=name;
     const am=document.createElement('span');am.className='am';am.textContent=yenR(v);
     const pc=document.createElement('span');pc.className='pc';pc.textContent=(v/total*100).toFixed(1)+' %';
-    row.append(dot,nm,am,pc);list.append(row);
+    const chev=document.createElement('span');chev.className='chev';chev.textContent='›';
+    row.append(dot,nm,am,pc,chev);row.setAttribute('role','button');row.tabIndex=0;
+    row.addEventListener('click',()=>openRepDetail(name));
+    row.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openRepDetail(name)}});
+    list.append(row);
   }
 }
+
+/* ---------- カテゴリ別の月別推移 + 明細 ---------- */
+let repDetail=null;
+const mKey=(y,m)=>`${y}-${String(m).padStart(2,'0')}`;
+async function openRepDetail(cat){repDetail={cat,type:repType,sel:month,data:[],months:[]};$('repMain').classList.add('hide');$('repDetail').classList.remove('hide');window.scrollTo(0,0);await refreshDetail()}
+function closeRepDetail(){repDetail=null;$('repDetail').classList.add('hide');$('repMain').classList.remove('hide')}
+async function refreshDetail(){
+  const d=repDetail;if(!d)return;
+  const [y,m]=month.split('-').map(Number),months=[];
+  for(let k=5;k>=0;k--){const dt=new Date(y,m-1-k,1);months.push(mKey(dt.getFullYear(),dt.getMonth()+1))}
+  d.months=months;if(!months.includes(d.sel))d.sel=month;
+  const start=months[0]+'-01',end=new Date(Date.UTC(y,m,1)).toISOString().slice(0,10);
+  try{
+    const data=await api('/rest/v1/transactions?select=id,transaction_date,transaction_type,category,amount,memo,card_owner&category=eq.'+encodeURIComponent(d.cat)+'&transaction_type=eq.'+d.type+'&transaction_date=gte.'+start+'&transaction_date=lt.'+end+'&order=transaction_date.desc,created_at.desc&limit=2000');
+    if(repDetail!==d)return;d.data=Array.isArray(data)?data:[];renderDetail();
+  }catch(e){message(e.message,true)}
+}
+function niceScale(v){if(v<=0)return{step:1000,max:4000};const raw=v/4,p=10**Math.floor(Math.log10(raw)),f=raw/p,step=(f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*p;return{step,max:Math.ceil(v/step)*step}}
+function renderDetail(){
+  const d=repDetail;if(!d)return;
+  const sums=d.months.map(k=>d.data.filter(r=>r.transaction_date.startsWith(k)).reduce((a,r)=>a+Number(r.amount),0));
+  const si=d.months.indexOf(d.sel),selM=Number(d.sel.slice(5));
+  $('rdTitle').textContent=`${d.cat} (${selM}月) ${yenR(sums[si]||0)}`;
+  // 棒グラフ
+  const NS='http://www.w3.org/2000/svg',svg=$('rdChart');svg.replaceChildren();
+  const el=(n,a,t)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(t!=null)e.textContent=t;svg.append(e);return e};
+  const {step,max}=niceScale(Math.max(...sums)),L=48,Rr=334,T=22,B=172,col=repColor(d.cat);
+  for(let v=0;v<=max+1e-9;v+=step){const y=B-(v/max)*(B-T);el('line',{x1:L,x2:Rr,y1:y,y2:y,stroke:'#e7efea','stroke-width':1});el('text',{x:L-6,y:y,'text-anchor':'end','dominant-baseline':'central',fill:'#8aa095','font-size':9.5},v.toLocaleString('ja-JP'))}
+  const slot=(Rr-L)/d.months.length,bw=Math.min(34,slot*0.62);
+  d.months.forEach((k,i)=>{
+    const cx=L+slot*(i+.5),h=(sums[i]/max)*(B-T),on=k===d.sel;
+    if(sums[i]>0)el('rect',{x:cx-bw/2,y:B-h,width:bw,height:h,rx:3,fill:col,opacity:on?1:.4});
+    if(sums[i]>0)el('text',{x:cx,y:B-h-5,'text-anchor':'middle',fill:col,'font-size':9,'font-weight':on?700:400},yenR(sums[i]));
+    el('text',{x:cx,y:188,'text-anchor':'middle',fill:on?'#1c3730':'#7a8f85','font-size':10,'font-weight':on?700:400},Number(k.slice(5))+'月');
+    const hit=el('rect',{x:cx-slot/2,y:T-14,width:slot,height:B-T+40,fill:'transparent',class:'hit'});
+    hit.addEventListener('click',()=>{d.sel=k;renderDetail()});
+  });
+  // 明細（選んだ月）
+  const list=$('rdList');list.replaceChildren();
+  const items=d.data.filter(r=>r.transaction_date.startsWith(d.sel));
+  if(!items.length){const p=document.createElement('p');p.className='muted';p.style.textAlign='center';p.textContent='この月の明細はありません。';list.append(p);return}
+  const days=[...new Set(items.map(r=>r.transaction_date))];
+  for(const day of days){
+    const grp=document.createElement('div');grp.className='dgroup';
+    const rs=items.filter(r=>r.transaction_date===day),tot=rs.reduce((a,r)=>a+Number(r.amount),0),[,mm,dd]=day.split('-').map(Number);
+    const dh=document.createElement('div');dh.className='dh';dh.textContent=`${mm}月${dd}日 (${yenR(tot)})`;grp.append(dh);
+    for(const r of rs){
+      const row=document.createElement('div');row.className='drow';row.setAttribute('role','button');row.tabIndex=0;
+      const l=document.createElement('div');l.className='l';
+      const b=document.createElement('b');b.textContent=r.category;l.append(b);
+      if(r.memo){const s=document.createElement('small');s.textContent='('+r.memo+')';l.append(s)}
+      const dt=document.createElement('div');dt.textContent=`${mm}月${dd}日`;l.append(dt);
+      const am=document.createElement('span');am.className='am '+r.transaction_type;am.textContent=yenR(r.amount);
+      const chev=document.createElement('span');chev.className='chev';chev.textContent='›';
+      row.append(l,am,chev);
+      row.addEventListener('click',()=>openEdit(r));
+      row.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openEdit(r)}});
+      grp.append(row);
+    }
+    list.append(grp);
+  }
+}
+$('rBack').addEventListener('click',closeRepDetail);
 for(const b of $('rTabs').querySelectorAll('button'))b.addEventListener('click',()=>{repType=b.dataset.v;for(const x of $('rTabs').querySelectorAll('button'))x.classList.toggle('on',x===b);renderReport()});
 $('rPrev').addEventListener('click',()=>shift(-1));
 $('rNext').addEventListener('click',()=>shift(1));
