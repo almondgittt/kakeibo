@@ -166,6 +166,10 @@ p{line-height:1.6}
     <div id="paneInput" class="hide">
       <section class="card">
         <h2>収支を登録</h2>
+        <button type="button" class="secondary full" id="shotBtn" style="margin:0 0 4px">📷 スクショから金額・メモを読み取る</button>
+        <input id="shotFile" type="file" accept="image/*" class="hide">
+        <div id="shotStatus" class="muted hide" style="margin-top:8px"></div>
+        <details id="shotRawWrap" class="hide muted" style="margin-top:6px"><summary>読み取ったテキストを見る</summary><pre id="shotRaw" style="white-space:pre-wrap;font-size:12px"></pre></details>
         <form id="transactionForm">
           <label style="margin-top:0">区分</label>
           <div class="seg exp" id="eType">
@@ -230,6 +234,47 @@ function cardOwnerVisibility(){const isExpense=entryType==='expense';$('cardOwne
 for(const b of $('eType').querySelectorAll('button'))b.addEventListener('click',()=>{entryType=b.dataset.v;for(const x of $('eType').querySelectorAll('button'))x.classList.toggle('on',x===b);categories();cardOwnerVisibility()});
 categories();cardOwnerVisibility();
 for(const b of $('quick').querySelectorAll('button'))b.addEventListener('click',()=>{const a=$('amount');if(b.dataset.clear){a.value='';return}const v=Math.min((Number(a.value)||0)+Number(b.dataset.add),9999999999.99);a.value=String(Math.round(v*100)/100)});
+
+/* ---------- スクショ読み取り (OCR) ---------- */
+let ocrWorker=null,tessLoading=null;
+function loadTesseract(){if(window.Tesseract)return Promise.resolve();if(!tessLoading)tessLoading=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=res;s.onerror=()=>{tessLoading=null;rej(Error('読み取りライブラリを読み込めません（通信を確認してください）'))};document.head.append(s)});return tessLoading}
+async function getWorker(setStatus){await loadTesseract();if(ocrWorker)return ocrWorker;ocrWorker=await Tesseract.createWorker('jpn',1,{langPath:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/jpn@1.0.0/4.0.0_best_int',logger:m=>{if(m.status==='recognizing text')setStatus('読み取り中… '+Math.round(m.progress*100)+'%');else if(/load|init/.test(m.status))setStatus('準備中（初回のみ少し時間がかかります）…')}});return ocrWorker}
+async function prepImage(file){try{const bmp=await createImageBitmap(file);const sc=Math.min(1,1600/bmp.width),c=document.createElement('canvas');c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);return c}catch{return file}}
+const JP=/[ぁ-ゖァ-ヺ一-鿿]/g;
+const NOT_STORE=/ご利用|利用日|お知らせ|ポイント|支払|詳細|クーポン|ステップ|おすすめ|ありがとう|様|宛先|返信|獲得|PayPay|ペイペイ|完了|承認|請求|明細|残高|合計|メール|\d{1,2}:\d{2}|\d+\s*[年月日時分]/i;
+function parseShot(lines){
+  const L=lines.map(l=>({t:l.text.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/，/g,',').replace(/\s+/g,'').trim(),h:l.bbox.y1-l.bbox.y0,y:l.bbox.y0})).filter(l=>l.t);
+  let best=null;
+  for(const l of L){for(const m of l.t.matchAll(/(\d{1,3}(?:[,.]\d{3})+|\d+)円|[¥￥](\d{1,3}(?:[,.]\d{3})+|\d+)/g)){const v=Number((m[1]||m[2]).replace(/[,.]/g,''));if(v>0&&(!best||l.h>best.h))best={v,h:l.h,y:l.y}}}
+  if(!best)for(const l of L){if(/^\d{1,3}(?:,\d{3})+$/.test(l.t)){const v=Number(l.t.replace(/,/g,''));if(!best||l.h>best.h)best={v,h:l.h,y:l.y}}}
+  const clean=t=>t.replace(/(\d{1,3}(?:[,.]\d{3})+|\d+)円/g,'').replace(/[¥￥][\d,.]+/g,'').replace(/[（(][^）)]*[）)]?$/,'').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,'');
+  const ok=t=>(t.match(JP)||[]).length>=2&&!NOT_STORE.test(t);
+  let memo='';
+  const di=L.findIndex(l=>/利用日時|ご利用日/.test(l.t));
+  if(di>=0)for(const l of L.slice(di,di+3)){const t=clean(l.t.replace(/.*?(利用日時|ご利用日時?)[:：]?\d{4}\/\d{1,2}\/\d{1,2}\d{1,2}:\d{2}/,''));if(t&&ok(t)){memo=t;break}}
+  if(!memo)for(const l of L){if(best&&l.y>=best.y)break;const t=clean(l.t);if(t&&ok(t)){memo=t;break}}
+  return{amount:best?best.v:null,memo}
+}
+$('shotBtn').addEventListener('click',()=>$('shotFile').click());
+$('shotFile').addEventListener('change',async e=>{
+  const file=e.target.files[0];if(!file)return;
+  const st=$('shotStatus'),setStatus=t=>{st.textContent=t;st.classList.remove('hide')};
+  $('shotBtn').disabled=true;setStatus('準備中…');
+  try{
+    const w=await getWorker(setStatus);
+    const img=await prepImage(file);
+    const {data}=await w.recognize(img);
+    $('shotRaw').textContent=data.text;$('shotRawWrap').classList.remove('hide');
+    const r=parseShot(data.lines||[]);
+    $('eType').querySelector('[data-v="expense"]').click();
+    $('date').value=today();
+    if(r.amount)$('amount').value=String(r.amount);
+    if(r.memo)$('memo').value=r.memo.slice(0,200);
+    if(r.amount){setStatus(`読み取り結果：${yen(r.amount)}${r.memo?' ／ '+r.memo:''}　内容を確認して「登録する」を押してください。`)}
+    else{setStatus('金額を読み取れませんでした。手入力してください。');message('金額を読み取れませんでした',true)}
+  }catch(err){setStatus('');message('読み取り失敗: '+err.message,true)}
+  finally{$('shotBtn').disabled=false;e.target.value=''}
+});
 
 /* ---------- フィルタ ---------- */
 function catOptions(){const list=filter.type==='all'?[...new Set([...cats.expense,...cats.income])]:cats[filter.type];const s=$('fCat');s.replaceChildren();for(const v of ['all',...list]){const o=document.createElement('option');o.value=v;o.textContent=v==='all'?'すべて':v;s.append(o)}if(!list.includes(filter.cat))filter.cat='all';s.value=filter.cat}
