@@ -39,6 +39,9 @@ input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;max-width:1
 .chips .chip{flex:none;width:calc((100% - 32px - 4px)/4.2);scroll-snap-align:start}
 .cardchips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .cardchips .chip{min-height:48px}
+.memoq{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.memoq button{min-height:30px;padding:4px 10px;font-size:12px;font-weight:600;border-radius:15px;background:#e7f1eb;color:#185a49}
+.memoq button:active{background:#cfe6d8}
 .quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
 .quick button{min-height:46px;font-size:16px;padding:6px 4px}
 
@@ -300,6 +303,7 @@ p{line-height:1.6}
             <div class="cardchips" id="cardChips"></div>
           </div>
           <label for="memo">メモ（任意）</label><input id="memo" maxlength="200">
+          <div class="memoq" id="memoQuick"></div>
           <button class="full" id="saveBtn">登録する</button>
         </form>
       </section>
@@ -360,6 +364,7 @@ function cards(){const box=$('cardChips');box.replaceChildren();for(const x of [
 function cardOwnerVisibility(){$('cardOwnerWrap').classList.toggle('hide',entryType!=='expense')}
 for(const b of $('eType').querySelectorAll('button'))b.addEventListener('click',()=>{entryType=b.dataset.v;for(const x of $('eType').querySelectorAll('button'))x.classList.toggle('on',x===b);entryCat=cats[entryType][0];categories();cardOwnerVisibility()});
 categories();cards();cardOwnerVisibility();
+for(const t of ['スーパー','100均','ドラッグストア','ヤフー','アマゾン','ニトリ']){const b=document.createElement('button');b.type='button';b.textContent=t;b.addEventListener('click',()=>{$('memo').value=t});$('memoQuick').append(b)}
 for(const b of $('quick').querySelectorAll('button'))b.addEventListener('click',()=>{const a=$('amount');if(b.dataset.clear){a.value='';return}const v=Math.min((Number(a.value)||0)+Number(b.dataset.add),9999999999.99);a.value=String(Math.round(v*100)/100)});
 
 /* ---------- スクショ読み取り (OCR) ---------- */
