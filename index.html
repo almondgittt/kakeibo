@@ -32,6 +32,15 @@ select:disabled{background:#eef3f0;color:#8aa095}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .grid2>*{min-width:0}
 input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;text-align:left;display:block}
+.chips{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-ms-overflow-style:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity;padding:2px}
+.chips::-webkit-scrollbar{display:none}
+.chip{background:#f1f6f3;color:#25473a;border:2px solid transparent;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 2px;min-height:72px;font-weight:600;min-width:0}
+.chip.on{background:#e3f3ea;border-color:#176a58;color:#176a58}
+.chip .ci{font-size:25px;line-height:1.1}
+.chip .ct{font-size:11px;line-height:1.25;text-align:center;white-space:pre-line}
+.chips .chip{flex:none;width:calc((100% - 32px - 4px)/4.2);scroll-snap-align:start}
+.cardchips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cardchips .chip{min-height:66px}
 .quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
 .quick button{min-height:46px;font-size:16px;padding:6px 4px}
 
@@ -197,7 +206,6 @@ p{line-height:1.6}
     <!-- ===== タブ2: 入力 ===== -->
     <div id="paneInput" class="hide">
       <section class="card">
-        <h2>収支を登録</h2>
         <button type="button" class="secondary full" id="shotBtn" style="margin:0 0 4px">📷 スクショから金額・メモを読み取る</button>
         <input id="shotFile" type="file" accept="image/*" class="hide">
         <div id="shotStatus" class="muted hide" style="margin-top:8px"></div>
@@ -208,9 +216,10 @@ p{line-height:1.6}
             <button type="button" data-v="expense" class="on">支出</button>
             <button type="button" data-v="income">収入</button>
           </div>
-          <label for="date">日付</label><input id="date" type="date" required>
-          <label for="amount">金額（円）</label>
-          <input id="amount" type="number" min="0.01" max="9999999999.99" step="0.01" inputmode="decimal" placeholder="0" required style="font-size:20px;font-weight:700">
+          <div class="grid2">
+            <div><label for="date">日付</label><input id="date" type="date" required></div>
+            <div><label for="amount">金額（円）</label><input id="amount" type="number" min="0.01" max="9999999999.99" step="0.01" inputmode="decimal" placeholder="0" required style="font-size:20px;font-weight:700"></div>
+          </div>
           <div class="quick" id="quick">
             <button type="button" class="secondary" data-add="100">+100</button>
             <button type="button" class="secondary" data-add="500">+500</button>
@@ -219,14 +228,11 @@ p{line-height:1.6}
             <button type="button" class="secondary" data-add="10000">+1万</button>
             <button type="button" class="danger" data-clear="1">クリア</button>
           </div>
-          <label for="category">カテゴリ</label><select id="category"></select>
+          <label>カテゴリ</label>
+          <div class="chips" id="catChips"></div>
           <div id="cardOwnerWrap">
-            <label for="cardOwner">支出カード</label>
-            <select id="cardOwner" required>
-              <option value="共通">共通</option>
-              <option value="さかひろ個人">さかひろ個人</option>
-              <option value="えり個人">えり個人</option>
-            </select>
+            <label>支出カード</label>
+            <div class="cardchips" id="cardChips"></div>
           </div>
           <label for="memo">メモ（任意）</label><input id="memo" maxlength="200">
           <button class="full" id="saveBtn">登録する</button>
@@ -263,7 +269,7 @@ p{line-height:1.6}
 const $=id=>document.getElementById(id),configKey='kakeibo-config-v2',sessionKey='kakeibo-session-v2';
 let config=null,session=null,refreshPromise=null,rows=[],selected='',month='',entryType='expense',msgTimer=null;
 const filter={type:'all',cat:'all',card:'all'};
-const cats={expense:['食費','日用品','交通費','住居費','光熱費','通信費','医療費','娯楽','その他'],income:['給与','賞与','副収入','臨時収入','その他']};
+const cats={expense:['食費','日用品','交際費','住居費','光熱・通信費','交通費','医療費','その他'],income:['給与','賞与','副収入','臨時収入','その他']};
 const yen=n=>'¥'+Number(n).toLocaleString('ja-JP',{maximumFractionDigits:2});
 const compact=n=>{n=Math.round(n);return n>=100000?(Math.round(n/1000)/10)+'万':n.toLocaleString('ja-JP')};
 function today(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
@@ -280,10 +286,16 @@ function setTab(name){curTab=name;layout();$('paneView').classList.toggle('hide'
 for(const b of $('tabbar').querySelectorAll('button'))b.addEventListener('click',()=>{setTab(b.dataset.tab);if(b.dataset.tab==='view'&&session)load().catch(e=>message(e.message,true))});
 
 /* ---------- 入力フォーム ---------- */
-function categories(){const s=$('category');s.replaceChildren();for(const x of cats[entryType]){const o=document.createElement('option');o.textContent=x;s.append(o)}}
-function cardOwnerVisibility(){const isExpense=entryType==='expense';$('cardOwnerWrap').classList.toggle('hide',!isExpense);$('cardOwner').disabled=!isExpense;$('cardOwner').required=isExpense;if(!isExpense)$('cardOwner').value='共通'}
-for(const b of $('eType').querySelectorAll('button'))b.addEventListener('click',()=>{entryType=b.dataset.v;for(const x of $('eType').querySelectorAll('button'))x.classList.toggle('on',x===b);categories();cardOwnerVisibility()});
-categories();cardOwnerVisibility();
+const CAT_ICON={'食費':'🍚','日用品':'🧴','交際費':'🎉','住居費':'🏠','光熱・通信費':'💡','交通費':'🚃','医療費':'🏥','その他':'📦','給与':'💴','賞与':'🎁','副収入':'💼','臨時収入':'💰'};
+const CAT_LABEL={'光熱・通信費':'光熱・\n通信費'};
+const CARD_ICON={'共通':'👪','さかひろ個人':'🧑','えり個人':'👩'};
+let entryCat=cats.expense[0],entryCard='共通';
+function chip(icon,label,on,onClick){const b=document.createElement('button');b.type='button';b.className='chip'+(on?' on':'');const i=document.createElement('span');i.className='ci';i.textContent=icon;const t=document.createElement('span');t.className='ct';t.textContent=label;b.append(i,t);b.addEventListener('click',onClick);return b}
+function categories(){const box=$('catChips');box.replaceChildren();for(const x of cats[entryType])box.append(chip(CAT_ICON[x]||'🏷️',CAT_LABEL[x]||x,x===entryCat,e=>{entryCat=x;for(const y of box.children)y.classList.toggle('on',y===e.currentTarget)}));box.scrollLeft=0}
+function cards(){const box=$('cardChips');box.replaceChildren();for(const x of ['共通','さかひろ個人','えり個人'])box.append(chip(CARD_ICON[x],x,x===entryCard,e=>{entryCard=x;for(const y of box.children)y.classList.toggle('on',y===e.currentTarget)}))}
+function cardOwnerVisibility(){$('cardOwnerWrap').classList.toggle('hide',entryType!=='expense')}
+for(const b of $('eType').querySelectorAll('button'))b.addEventListener('click',()=>{entryType=b.dataset.v;for(const x of $('eType').querySelectorAll('button'))x.classList.toggle('on',x===b);entryCat=cats[entryType][0];categories();cardOwnerVisibility()});
+categories();cards();cardOwnerVisibility();
 for(const b of $('quick').querySelectorAll('button'))b.addEventListener('click',()=>{const a=$('amount');if(b.dataset.clear){a.value='';return}const v=Math.min((Number(a.value)||0)+Number(b.dataset.add),9999999999.99);a.value=String(Math.round(v*100)/100)});
 
 /* ---------- スクショ読み取り (OCR) ---------- */
@@ -293,6 +305,38 @@ async function getWorker(setStatus){await loadTesseract();if(ocrWorker)return oc
 async function prepImage(file){try{const bmp=await createImageBitmap(file);const sc=Math.min(1,1600/bmp.width),c=document.createElement('canvas');c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);return c}catch{return file}}
 const JP=/[ぁ-ゖァ-ヺ一-鿿]/g;
 const NOT_STORE=/ご利用|利用日|お知らせ|ポイント|支払|詳細|クーポン|ステップ|おすすめ|ありがとう|様|宛先|返信|獲得|PayPay|ペイペイ|完了|承認|請求|明細|残高|合計|メール|\d{1,2}:\d{2}|\d+\s*[年月日時分]/i;
+// 金額の行から「数字の部分だけ」を画素レベルで切り出す。
+// 右側の小さい「円」や左の枠線を除き、先頭の細い「1」も含めて、白黒の画像にして返す（文字認識が「円」を数字と誤読したり、先頭の1を落としたりするのを防ぐ）。
+function cropAmount(img,b){
+  const bh=b.y1-b.y0;
+  const x0=Math.max(0,b.x0-Math.round(bh*0.8)),x1=Math.min(img.width,b.x1+Math.round(bh*0.3)),y0=Math.max(0,b.y0-Math.round(bh*0.15)),y1=Math.min(img.height,b.y1+Math.round(bh*0.15));
+  const cw=x1-x0,ch=y1-y0;if(cw<10||ch<10)return null;
+  const d=img.getContext('2d').getImageData(x0,y0,cw,ch).data;
+  const lum=(x,y)=>{const i=(y*cw+x)*4;return .299*d[i]+.587*d[i+1]+.114*d[i+2]};
+  const edge=[];for(let x=0;x<cw;x++)edge.push(lum(x,0),lum(x,ch-1));
+  edge.sort((p,q)=>p-q);const bg=edge[edge.length>>1];
+  const top=new Array(cw).fill(-1),bot=new Array(cw).fill(-1);
+  for(let x=0;x<cw;x++)for(let y=0;y<ch;y++)if(Math.abs(lum(x,y)-bg)>70){if(top[x]<0)top[x]=y;bot[x]=y}
+  const runs=[];let cur=null;
+  for(let x=0;x<cw;x++){if(top[x]>=0){if(!cur){cur={x0:x,x1:x,t:top[x],b:bot[x]};runs.push(cur)}else{cur.x1=x;cur.t=Math.min(cur.t,top[x]);cur.b=Math.max(cur.b,bot[x])}}else cur=null}
+  const hh=r=>r.b-r.t+1;
+  const valid=runs.filter(r=>hh(r)<=bh*1.12&&hh(r)>=bh*0.12);
+  if(!valid.length)return null;
+  const H=Math.max(...valid.map(hh));
+  const dig=valid.filter(r=>hh(r)>=H*0.85);
+  if(!dig.length)return null;
+  const p=Math.round(H*0.2);
+  const L=Math.max(0,dig[0].x0-p),R=Math.min(cw,dig[dig.length-1].x1+1+p),T=Math.max(0,Math.min(...dig.map(r=>r.t))-p),B=Math.min(ch,Math.max(...dig.map(r=>r.b))+1+p);
+  return h=>{
+    const sc=h/(B-T),m=Math.round(h*0.35),w=Math.round((R-L)*sc),c=document.createElement('canvas');
+    c.width=w+m*2;c.height=Math.round(h)+m*2;
+    const g=c.getContext('2d');g.fillStyle=`rgb(${bg|0},${bg|0},${bg|0})`;g.fillRect(0,0,c.width,c.height);
+    g.drawImage(img,x0+L,y0+T,R-L,B-T,m,m,w,Math.round(h));
+    const id=g.getImageData(0,0,c.width,c.height),q=id.data;
+    for(let i=0;i<q.length;i+=4){const l=.299*q[i]+.587*q[i+1]+.114*q[i+2],v=Math.abs(l-bg)>70?0:255;q[i]=q[i+1]=q[i+2]=v;q[i+3]=255}
+    g.putImageData(id,0,0);return c;
+  };
+}
 function parseShot(lines){
   const L=lines.map(l=>({t:l.text.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/，/g,',').replace(/\s+/g,'').replace(/(\d)[.,]{1,2}(?=\d{3}(?!\d))/g,'$1,').trim(),h:l.bbox.y1-l.bbox.y0,y:l.bbox.y0,box:l.bbox})).filter(l=>l.t);
   // 日付: 西暦4桁つきの最初の日付
@@ -327,28 +371,23 @@ $('shotFile').addEventListener('change',async e=>{
     const {data}=await w.recognize(img);
     $('shotRaw').textContent=data.text;$('shotRawWrap').classList.remove('hide');
     const r=parseShot(data.lines||[]);
-    // PayPay形式は金額欄だけを切り出し、数字だけを許可して読み直す（1と7などの誤読対策）
+    // PayPay形式は金額の数字だけを画素レベルで切り出し、数字だけを許可して読み直す（先頭の1の欠落や「円」の誤読対策）
     if(r.pay&&r.box&&img instanceof HTMLCanvasElement){
       try{
         setStatus('金額を再確認中…');
-        // 行の枠が先頭の「1」を含まないことがあるので、左を広めに切り出す。周りに白い余白も付ける。
-        const b=r.box,bh=b.y1-b.y0,padL=Math.round(bh*0.6),padR=Math.round(bh*0.3),padY=Math.round(bh*0.2);
-        const x0=Math.max(0,b.x0-padL),y0=Math.max(0,b.y0-padY),cw=Math.min(img.width-x0,b.x1-x0+padR),ch=Math.min(img.height-y0,bh+padY*2);
-        const mk=h=>{const sc=h/ch,m=Math.round(h*0.4),c=document.createElement('canvas');c.width=Math.round(cw*sc)+m*2;c.height=Math.round(h)+m*2;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,x0,y0,cw,ch,m,m,Math.round(cw*sc),Math.round(h));return c};
-        const cands=[];const log=[];
-        // 候補ごとの信頼度: 直後が「円」なら桁の終わりが確実(+2)、4桁以上でカンマ区切りあり、または3桁以下なら自然(+1)。
-        // 「円」を0などの数字と誤読して桁が増えた候補（例: 17000）は、カンマも「円」もないため点数が低くなる。
-        const add=(txt,from)=>{log.push(from+': '+txt.replace(/\s+/g,' '));const m=txt.replace(/\s/g,'').replace(/^[^\d]+/,'').match(/^(\d{1,3}(?:,\d{3})+|\d+)(円)?/);if(m){const d=m[1].replace(/,/g,'');if(d.length>=2&&d.length<=9)cands.push({v:Number(d),w:1+(m[2]?2:0)+(m[1].includes(',')||d.length<=3?1:0)})}};
-        if(r.amount)cands.push({v:r.amount,w:1+(String(r.amount).length<=3?1:0)});
-        try{
-          for(const [psm,h] of [['7',130],['7',200],['13',130],['8',130]]){
-            await w.setParameters({tessedit_char_whitelist:'0123456789,円',tessedit_pageseg_mode:psm});
-            const x=await w.recognize(mk(h));add(x.data.text,`psm${psm}/${h}px`);
+        const mk=cropAmount(img,r.box),cands=[],log=[];
+        if(!mk)log.push('金額の切り出しに失敗（最初の読み取り結果を使用）');
+        else try{
+          for(const [psm,h] of [['7',120],['8',120],['13',120],['7',180]]){
+            await w.setParameters({tessedit_char_whitelist:'0123456789,',tessedit_pageseg_mode:psm});
+            const x=await w.recognize(mk(h)),t=x.data.text.replace(/\s/g,'');
+            log.push(`psm${psm}/${h}px: ${t}`);
+            const m=t.match(/\d[\d,]*/);if(m){const d=m[0].replace(/,/g,'');if(d.length>=2&&d.length<=9)cands.push(Number(d))}
           }
         }finally{await w.setParameters({tessedit_char_whitelist:'',tessedit_pageseg_mode:'3'})}
+        // 多数決（同数なら桁数が多いほう。取りこぼしは先頭の桁が欠ける形が多いため）
+        if(cands.length){const cnt=new Map();for(const v of cands)cnt.set(v,(cnt.get(v)||0)+1);const pick=[...cnt.entries()].sort((a,b)=>b[1]-a[1]||String(b[0]).length-String(a[0]).length)[0][0];log.push('採用: '+pick+'（候補 '+[...cnt.entries()].map(([v,n])=>v+'×'+n).join(', ')+'）');r.amount=pick}
         $('shotRaw').textContent+='\n--- 金額欄の再読み取り ---\n'+log.join('\n');
-        // 点数の合計が最も高い金額を採用（同点なら桁数が多いほう）
-        if(cands.length){const sc=new Map();for(const c of cands)sc.set(c.v,(sc.get(c.v)||0)+c.w);r.amount=[...sc.entries()].sort((a,b)=>b[1]-a[1]||String(b[0]).length-String(a[0]).length)[0][0];log.push('候補の点数: '+[...sc.entries()].map(([v,s])=>v+'='+s).join(', '));$('shotRaw').textContent+='\n候補の点数: '+[...sc.entries()].map(([v,s])=>v+'='+s).join(', ')}
       }catch(_){}
     }
     $('eType').querySelector('[data-v="expense"]').click();
@@ -362,7 +401,7 @@ $('shotFile').addEventListener('change',async e=>{
 });
 
 /* ---------- フィルタ ---------- */
-function catOptions(){const list=filter.type==='all'?[...new Set([...cats.expense,...cats.income])]:cats[filter.type];const s=$('fCat');s.replaceChildren();for(const v of ['all',...list]){const o=document.createElement('option');o.value=v;o.textContent=v==='all'?'すべて':v;s.append(o)}if(!list.includes(filter.cat))filter.cat='all';s.value=filter.cat}
+function catOptions(){const base=filter.type==='all'?[...new Set([...cats.expense,...cats.income])]:cats[filter.type];const extra=[...new Set(rows.filter(r=>filter.type==='all'||r.transaction_type===filter.type).map(r=>r.category))].filter(c=>c&&!base.includes(c));const list=[...base,...extra];const s=$('fCat');s.replaceChildren();for(const v of ['all',...list]){const o=document.createElement('option');o.value=v;o.textContent=v==='all'?'すべて':v;s.append(o)}if(!list.includes(filter.cat))filter.cat='all';s.value=filter.cat}
 function cardState(){const off=filter.type==='income';$('fCard').disabled=off;if(off){filter.card='all';$('fCard').value='all'}}
 $('fType').addEventListener('change',e=>{filter.type=e.target.value;catOptions();cardState();render()});
 $('fCat').addEventListener('change',e=>{filter.cat=e.target.value;render()});
@@ -375,7 +414,7 @@ async function api(path,{method='GET',body=null,auth=true,prefer=null,retry=true
 async function refresh(){if(refreshPromise)return refreshPromise;refreshPromise=(async()=>{if(!session?.refresh_token)throw Error('再ログインしてください');const data=await api('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:{refresh_token:session.refresh_token},auth:false});session={...data,expires_at:Date.now()+data.expires_in*1000};saveSession()})();try{await refreshPromise}catch(e){session=null;saveSession();show('login');throw e}finally{refreshPromise=null}}
 function setSession(data){session={...data,expires_at:Date.now()+data.expires_in*1000};saveSession()}
 async function verify(){if(!session?.user?.id)throw Error('ユーザー情報がありません');const data=await api('/rest/v1/family_members?select=user_id&user_id=eq.'+encodeURIComponent(session.user.id));if(!Array.isArray(data)||data.length!==1)throw Error('家族メンバーに登録されていません');$('userLabel').textContent=session.user.email||''}
-async function load(){const [y,m]=month.split('-').map(Number);const start=`${y}-${String(m).padStart(2,'0')}-01`,end=new Date(Date.UTC(y,m,1)).toISOString().slice(0,10);const data=await api('/rest/v1/transactions?select=id,transaction_date,transaction_type,category,amount,memo,card_owner,created_by&transaction_date=gte.'+start+'&transaction_date=lt.'+end+'&order=transaction_date.desc,created_at.desc&limit=1000');if(!Array.isArray(data))throw Error('データ形式が不正です');rows=data;render()}
+async function load(){const [y,m]=month.split('-').map(Number);const start=`${y}-${String(m).padStart(2,'0')}-01`,end=new Date(Date.UTC(y,m,1)).toISOString().slice(0,10);const data=await api('/rest/v1/transactions?select=id,transaction_date,transaction_type,category,amount,memo,card_owner,created_by&transaction_date=gte.'+start+'&transaction_date=lt.'+end+'&order=transaction_date.desc,created_at.desc&limit=1000');if(!Array.isArray(data))throw Error('データ形式が不正です');rows=data;catOptions();render()}
 
 /* ---------- 描画 ---------- */
 function render(){
@@ -427,7 +466,7 @@ function render(){
 $('setupForm').addEventListener('submit',e=>{e.preventDefault();const url=$('url').value.trim().replace(/\/$/,'');const key=$('key').value.trim();if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url)||!key.startsWith('sb_publishable_')){message('接続情報を確認してください',true);return}config={url,key};localStorage.setItem(configKey,JSON.stringify(config));clearMessage();show('login')});
 $('changeConfig').addEventListener('click',()=>{session=null;saveSession();show('setup')});
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginBtn').disabled=true;clearMessage();try{const data=await api('/auth/v1/token?grant_type=password',{method:'POST',body:{email:$('email').value.trim(),password:$('password').value},auth:false});setSession(data);$('password').value='';await verify();show('app');setTab('view');await load();message('ログインしました')}catch(e){session=null;saveSession();show('login');message('ログインできません: '+e.message,true)}finally{$('loginBtn').disabled=false}});
-$('transactionForm').addEventListener('submit',async e=>{e.preventDefault();const n=Number($('amount').value);if(!Number.isFinite(n)||n<=0||n>9999999999.99){message('金額を確認してください',true);return}$('saveBtn').disabled=true;try{await api('/rest/v1/transactions',{method:'POST',body:{transaction_date:$('date').value,transaction_type:entryType,category:$('category').value,amount:n,card_owner:entryType==='expense'?$('cardOwner').value:null,memo:$('memo').value.trim()||null,created_by:session.user.id},prefer:'return=minimal'});selected=$('date').value;month=selected.slice(0,7);$('amount').value='';$('memo').value='';await load();message('登録しました ✓')}catch(e){message('登録失敗: '+e.message,true)}finally{$('saveBtn').disabled=false}});
+$('transactionForm').addEventListener('submit',async e=>{e.preventDefault();const n=Number($('amount').value);if(!Number.isFinite(n)||n<=0||n>9999999999.99){message('金額を確認してください',true);return}$('saveBtn').disabled=true;try{await api('/rest/v1/transactions',{method:'POST',body:{transaction_date:$('date').value,transaction_type:entryType,category:entryCat,amount:n,card_owner:entryType==='expense'?entryCard:null,memo:$('memo').value.trim()||null,created_by:session.user.id},prefer:'return=minimal'});selected=$('date').value;month=selected.slice(0,7);$('amount').value='';$('memo').value='';await load();message('登録しました ✓')}catch(e){message('登録失敗: '+e.message,true)}finally{$('saveBtn').disabled=false}});
 function shift(n){const [y,m]=month.split('-').map(Number);const d=new Date(y,m-1+n,1);month=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;selected=today().startsWith(month)?today():month+'-01';load().catch(e=>message(e.message,true))}
 $('prev').addEventListener('click',()=>shift(-1));
 $('next').addEventListener('click',()=>shift(1));
