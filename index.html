@@ -34,8 +34,10 @@ select:disabled{background:#eef3f0;color:#8aa095}
 input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;text-align:left;display:block}
 .chips{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-ms-overflow-style:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity;padding:2px}
 .chips::-webkit-scrollbar{display:none}
-.chip{background:#f1f6f3;color:#25473a;border:2px solid transparent;border-radius:12px;display:flex;align-items:center;justify-content:center;padding:6px 2px;min-height:56px;font-weight:600;font-size:14px;line-height:1.3;text-align:center;white-space:pre-line;min-width:0}
+.chip{background:#f1f6f3;color:#25473a;border:2px solid transparent;border-radius:12px;display:flex;align-items:center;justify-content:center;padding:4px 2px;min-height:48px;font-weight:600;font-size:14px;line-height:1.3;text-align:center;white-space:pre-line;min-width:0}
 .chip.on{background:#e3f3ea;border-color:#176a58;color:#176a58}
+.chip.two{font-size:11.5px;line-height:1.2}
+.chips .chip{height:48px}
 .chips .chip{flex:none;width:calc((100% - 32px - 4px)/4.2);scroll-snap-align:start}
 .cardchips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .cardchips .chip{min-height:48px}
@@ -62,6 +64,7 @@ main.fixed #app{flex:1;min-height:0;display:flex;flex-direction:column}
 main.fixed #paneView{flex:1;min-height:0;display:flex;flex-direction:column}
 .hdr{padding:2px 2px 0}
 .hdr h1{font-size:16px;margin:0}
+.hbtns{display:flex;gap:6px}
 .hdr .small{min-height:30px;padding:3px 10px;font-size:12px}
 #userLabel{display:none}
 
@@ -144,12 +147,13 @@ p{line-height:1.6}
 .rtabs button{flex:1;background:transparent;color:#8aa095;border-radius:0;min-height:38px;border-bottom:3px solid transparent;margin-bottom:-2px}
 .rtabs button.on{color:#176a58;border-bottom-color:#176a58}
 .rchart{display:block;margin:6px auto;width:min(78%,300px);height:auto}
-.rrow{display:flex;align-items:center;gap:10px;padding:11px 2px;border-bottom:1px solid #eaf0ec;font-size:15px}
+.rrow{display:flex;align-items:center;gap:8px;padding:12px 2px;border-bottom:1px solid #eaf0ec;font-size:15px}
 .rrow:last-child{border-bottom:0}
 .rrow .dot{flex:none;width:12px;height:12px;border-radius:50%}
-.rrow .nm{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rrow .am{font-weight:700;white-space:nowrap}
-.rrow .pc{width:52px;text-align:right;color:#7a8f85;font-size:12px}
+.rrow .nm{flex:none;width:76px;font-size:13px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}
+.rrow .track{flex:1;min-width:0;height:10px;border-radius:5px;background:#e9efeb;overflow:hidden}
+.rrow .track i{display:block;height:100%;border-radius:5px}
+.rrow .am{flex:none;min-width:76px;text-align:right;font-weight:700;font-size:14px;white-space:nowrap}
 .rrow{cursor:pointer}
 .rrow:active{background:#f3f7f5}
 .rrow .chev{flex:none;color:#a9bbb1;font-size:20px;line-height:1}
@@ -174,7 +178,10 @@ p{line-height:1.6}
 <main>
   <div class="row hdr">
     <h1>🏡 わが家の家計簿</h1>
-    <button id="logout" class="secondary small hide" type="button">ログアウト</button>
+    <div class="hbtns">
+      <button id="refreshBtn" class="secondary small hide" type="button" aria-label="最新の情報に更新">↻ 更新</button>
+      <button id="logout" class="secondary small hide" type="button">ログアウト</button>
+    </div>
   </div>
   <div id="message" class="message hide" role="status" aria-live="polite"></div>
 
@@ -217,8 +224,8 @@ p{line-height:1.6}
             <select id="fCard">
               <option value="all">すべて</option>
               <option value="共通">共通</option>
-              <option value="さかひろ個人">さかひろ個人</option>
-              <option value="えり個人">えり個人</option>
+              <option value="さかひろ個人">さかひろ</option>
+              <option value="えり個人">えり</option>
             </select>
           </div>
         </div>
@@ -259,7 +266,6 @@ p{line-height:1.6}
           <div class="wide">収支<strong id="rBal">0円</strong></div>
         </div>
         <div class="rtabs" id="rTabs"><button type="button" data-v="expense" class="on">支出</button><button type="button" data-v="income">収入</button></div>
-        <svg id="rChart" class="rchart" viewBox="0 0 200 200" role="img" aria-label="カテゴリ別の割合"></svg>
         <div id="rList"></div>
         <p id="rEmpty" class="muted hide" style="text-align:center">この月のデータはありません。</p>
        </div>
@@ -320,7 +326,7 @@ p{line-height:1.6}
       <label for="xDate">日付</label><input id="xDate" type="date" required>
       <label for="xAmount">金額（円）</label><input id="xAmount" type="number" min="0.01" max="9999999999.99" step="0.01" inputmode="decimal" required>
       <label for="xCat">カテゴリ</label><select id="xCat"></select>
-      <div id="xCardWrap"><label for="xCard">支出カード</label><select id="xCard"><option value="共通">共通</option><option value="さかひろ個人">さかひろ個人</option><option value="えり個人">えり個人</option></select></div>
+      <div id="xCardWrap"><label for="xCard">支出カード</label><select id="xCard"><option value="共通">共通</option><option value="さかひろ個人">さかひろ</option><option value="えり個人">えり</option></select></div>
       <label for="xMemo">メモ</label><input id="xMemo" maxlength="200">
       <button class="full" id="xSave">保存する</button>
       <button class="danger full" id="xDelete" type="button" style="margin-top:10px;min-height:46px;font-size:15px">この明細を削除</button>
@@ -350,7 +356,7 @@ function message(text,error=false){const el=$('message');el.textContent=text;el.
 function clearMessage(){$('message').classList.add('hide')}
 let curTab='view',curScreen='setup';
 function layout(){document.querySelector('main').classList.toggle('fixed',curScreen==='app'&&curTab==='view')}
-function show(id){curScreen=id;for(const x of ['setup','login','app'])$(x).classList.toggle('hide',x!==id);$('logout').classList.toggle('hide',id!=='app');$('tabbar').classList.toggle('hide',id!=='app');layout()}
+function show(id){curScreen=id;for(const x of ['setup','login','app'])$(x).classList.toggle('hide',x!==id);$('logout').classList.toggle('hide',id!=='app');$('refreshBtn').classList.toggle('hide',id!=='app');$('tabbar').classList.toggle('hide',id!=='app');layout()}
 function saveSession(){if(session)sessionStorage.setItem(sessionKey,JSON.stringify(session));else sessionStorage.removeItem(sessionKey)}
 function setTab(name){curTab=name;layout();$('paneView').classList.toggle('hide',name!=='view');$('paneInput').classList.toggle('hide',name!=='input');$('paneReport').classList.toggle('hide',name!=='report');for(const b of $('tabbar').querySelectorAll('button'))b.classList.toggle('on',b.dataset.tab===name);window.scrollTo(0,0)}
 for(const b of $('tabbar').querySelectorAll('button'))b.addEventListener('click',()=>{setTab(b.dataset.tab);if(b.dataset.tab!=='input'&&session)load().catch(e=>message(e.message,true))});
@@ -358,9 +364,10 @@ for(const b of $('tabbar').querySelectorAll('button'))b.addEventListener('click'
 /* ---------- 入力フォーム ---------- */
 const CAT_LABEL={'光熱・通信費':'光熱・\n通信費'};
 let entryCat=cats.expense[0],entryCard='共通';
-function chip(label,on,onClick){const b=document.createElement('button');b.type='button';b.className='chip'+(on?' on':'');b.textContent=label;b.addEventListener('click',onClick);return b}
+const CARD_LABEL={'さかひろ個人':'さかひろ','えり個人':'えり'};
+function chip(label,on,onClick){const b=document.createElement('button');b.type='button';b.className='chip'+(on?' on':'')+(label.includes('\n')?' two':'');b.textContent=label;b.addEventListener('click',onClick);return b}
 function categories(){const box=$('catChips');box.replaceChildren();for(const x of cats[entryType])box.append(chip(CAT_LABEL[x]||x,x===entryCat,e=>{entryCat=x;for(const y of box.children)y.classList.toggle('on',y===e.currentTarget)}));box.scrollLeft=0}
-function cards(){const box=$('cardChips');box.replaceChildren();for(const x of ['共通','さかひろ個人','えり個人'])box.append(chip(x,x===entryCard,e=>{entryCard=x;for(const y of box.children)y.classList.toggle('on',y===e.currentTarget)}))}
+function cards(){const box=$('cardChips');box.replaceChildren();for(const x of ['共通','さかひろ個人','えり個人'])box.append(chip(CARD_LABEL[x]||x,x===entryCard,e=>{entryCard=x;for(const y of box.children)y.classList.toggle('on',y===e.currentTarget)}))}
 function cardOwnerVisibility(){$('cardOwnerWrap').classList.toggle('hide',entryType!=='expense')}
 for(const b of $('eType').querySelectorAll('button'))b.addEventListener('click',()=>{entryType=b.dataset.v;for(const x of $('eType').querySelectorAll('button'))x.classList.toggle('on',x===b);entryCat=cats[entryType][0];categories();cardOwnerVisibility()});
 categories();cards();cardOwnerVisibility();
@@ -504,28 +511,15 @@ function renderReport(){
   const g=new Map();for(const r of rows)if(r.transaction_type===repType)g.set(r.category,(g.get(r.category)||0)+Number(r.amount));
   const items=[...g.entries()].sort((a,b)=>b[1]-a[1]),total=items.reduce((a,x)=>a+x[1],0);
   $('rEmpty').classList.toggle('hide',total>0);
-  const NS='http://www.w3.org/2000/svg',svg=$('rChart');svg.replaceChildren();
-  const mkc=(a)=>{const c=document.createElementNS(NS,'circle');for(const k in a)c.setAttribute(k,a[k]);return c};
-  const R=70,C=2*Math.PI*R;
-  if(!total){svg.append(mkc({cx:100,cy:100,r:R,fill:'none',stroke:'#e7efea','stroke-width':36}))}
-  else{
-    const grp=document.createElementNS(NS,'g');grp.setAttribute('transform','rotate(-90 100 100)');svg.append(grp);
-    const labels=[];let acc=0;
-    for(const [name,v] of items){const len=v/total*C,gap=items.length>1?Math.min(1.5,len*.2):0;
-      grp.append(mkc({cx:100,cy:100,r:R,fill:'none',stroke:repColor(name),'stroke-width':36,'stroke-dasharray':`${Math.max(0,len-gap)} ${C-Math.max(0,len-gap)}`,'stroke-dashoffset':-acc}));
-      if(v/total>=0.07){const a=(acc+len/2)/C*2*Math.PI-Math.PI/2;labels.push([name,100+R*Math.cos(a),100+R*Math.sin(a)])}
-      acc+=len}
-    for(const [name,x,yy] of labels){const t=document.createElementNS(NS,'text');t.setAttribute('x',x);t.setAttribute('y',yy);t.setAttribute('text-anchor','middle');t.setAttribute('dominant-baseline','central');t.setAttribute('fill','#fff');t.setAttribute('font-size','9.5');t.setAttribute('font-weight','700');t.textContent=name.length>5?name.slice(0,4)+'…':name;svg.append(t)}
-  }
   const list=$('rList');list.replaceChildren();
   for(const [name,v] of items){
     const row=document.createElement('div');row.className='rrow';
-    const dot=document.createElement('span');dot.className='dot';dot.style.background=repColor(name);
     const nm=document.createElement('span');nm.className='nm';nm.textContent=name;
+    const track=document.createElement('span');track.className='track';
+    const fill=document.createElement('i');fill.style.width=Math.max(1.5,v/total*100)+'%';fill.style.background=repColor(name);track.append(fill);
     const am=document.createElement('span');am.className='am';am.textContent=yenR(v);
-    const pc=document.createElement('span');pc.className='pc';pc.textContent=(v/total*100).toFixed(1)+' %';
     const chev=document.createElement('span');chev.className='chev';chev.textContent='›';
-    row.append(dot,nm,am,pc,chev);row.setAttribute('role','button');row.tabIndex=0;
+    row.append(nm,track,am,chev);row.setAttribute('role','button');row.tabIndex=0;
     row.addEventListener('click',()=>openRepDetail(name));
     row.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openRepDetail(name)}});
     list.append(row);
@@ -650,6 +644,7 @@ $('changeConfig').addEventListener('click',()=>{session=null;saveSession();show(
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginBtn').disabled=true;clearMessage();try{const data=await api('/auth/v1/token?grant_type=password',{method:'POST',body:{email:$('email').value.trim(),password:$('password').value},auth:false});setSession(data);$('password').value='';await verify();show('app');setTab('view');await load();message('ログインしました')}catch(e){session=null;saveSession();show('login');message('ログインできません: '+e.message,true)}finally{$('loginBtn').disabled=false}});
 $('transactionForm').addEventListener('submit',async e=>{e.preventDefault();const n=Number($('amount').value);if(!Number.isFinite(n)||n<=0||n>9999999999.99){message('金額を確認してください',true);return}$('saveBtn').disabled=true;try{await api('/rest/v1/transactions',{method:'POST',body:{transaction_date:$('date').value,transaction_type:entryType,category:entryCat,amount:n,card_owner:entryType==='expense'?entryCard:null,memo:$('memo').value.trim()||null,created_by:session.user.id},prefer:'return=minimal'});selected=$('date').value;month=selected.slice(0,7);$('amount').value='';$('memo').value='';await load();message('登録しました ✓');window.scrollTo({top:0,behavior:'smooth'})}catch(e){message('登録失敗: '+e.message,true)}finally{$('saveBtn').disabled=false}});
 function shift(n){const [y,m]=month.split('-').map(Number);const d=new Date(y,m-1+n,1);month=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;selected=today().startsWith(month)?today():month+'-01';load().catch(e=>message(e.message,true))}
+$('refreshBtn').addEventListener('click',async()=>{const b=$('refreshBtn');b.disabled=true;try{await load();message('最新の情報に更新しました')}catch(e){message(e.message,true)}finally{b.disabled=false}});
 $('prev').addEventListener('click',()=>shift(-1));
 $('next').addEventListener('click',()=>shift(1));
 
