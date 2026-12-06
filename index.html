@@ -197,7 +197,6 @@ p{line-height:1.6}
         <button type="button" class="secondary full" id="shotBtn" style="margin:0 0 4px">📷 スクショから金額・メモを読み取る</button>
         <input id="shotFile" type="file" accept="image/*" class="hide">
         <div id="shotStatus" class="muted hide" style="margin-top:8px"></div>
-        <canvas id="shotCrop" class="hide" style="max-width:100%;height:44px;margin-top:6px;border:1px solid #d6e2db;border-radius:6px"></canvas>
         <details id="shotRawWrap" class="hide muted" style="margin-top:6px"><summary>読み取ったテキストを見る</summary><pre id="shotRaw" style="white-space:pre-wrap;font-size:12px"></pre></details>
         <form id="transactionForm">
           <label style="margin-top:0">区分</label>
@@ -325,20 +324,25 @@ $('shotFile').addEventListener('change',async e=>{
     $('shotRaw').textContent=data.text;$('shotRawWrap').classList.remove('hide');
     const r=parseShot(data.lines||[]);
     // PayPay形式は金額欄だけを切り出し、数字だけを許可して読み直す（1と7などの誤読対策）
-    $('shotCrop').classList.add('hide');
     if(r.pay&&r.box&&img instanceof HTMLCanvasElement){
       try{
         setStatus('金額を再確認中…');
-        const b=r.box,padY=Math.round((b.y1-b.y0)*0.15),padX=10;
-        const x0=Math.max(0,b.x0-padX),y0=Math.max(0,b.y0-padY),cw=Math.min(img.width-x0,b.x1-b.x0+padX*2),ch=Math.min(img.height-y0,b.y1-b.y0+padY*2);
-        const sc=Math.min(3,Math.max(1,150/ch)),c2=document.createElement('canvas');c2.width=Math.round(cw*sc);c2.height=Math.round(ch*sc);
-        const g=c2.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c2.width,c2.height);g.drawImage(img,x0,y0,cw,ch,0,0,c2.width,c2.height);
-        await w.setParameters({tessedit_char_whitelist:'0123456789,円',tessedit_pageseg_mode:'7'});
-        let r2;try{r2=await w.recognize(c2)}finally{await w.setParameters({tessedit_char_whitelist:'',tessedit_pageseg_mode:'3'})}
-        $('shotRaw').textContent+='\n--- 金額欄の再読み取り ---\n'+r2.data.text;
-        const m=r2.data.text.replace(/\s/g,'').match(/^(\d{1,3}(?:,\d{3})+|\d+)/);
-        if(m){const v2=Number(m[1].replace(/,/g,''));if(v2>=10)r.amount=v2}
-        const cv=$('shotCrop');cv.width=c2.width;cv.height=c2.height;cv.getContext('2d').drawImage(c2,0,0);cv.classList.remove('hide');
+        // 行の枠が先頭の「1」を含まないことがあるので、左を広めに切り出す。周りに白い余白も付ける。
+        const b=r.box,bh=b.y1-b.y0,padL=Math.round(bh*0.6),padR=Math.round(bh*0.3),padY=Math.round(bh*0.2);
+        const x0=Math.max(0,b.x0-padL),y0=Math.max(0,b.y0-padY),cw=Math.min(img.width-x0,b.x1-x0+padR),ch=Math.min(img.height-y0,bh+padY*2);
+        const mk=h=>{const sc=h/ch,m=Math.round(h*0.4),c=document.createElement('canvas');c.width=Math.round(cw*sc)+m*2;c.height=Math.round(h)+m*2;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,x0,y0,cw,ch,m,m,Math.round(cw*sc),Math.round(h));return c};
+        const cands=[];const log=[];
+        const add=(txt,from)=>{log.push(from+': '+txt.replace(/\s+/g,' '));const m=txt.replace(/\s/g,'').match(/^(\d{1,3}(?:,\d{3})+|\d+)/);if(m){const d=m[1].replace(/,/g,'');if(d.length>=2&&d.length<=9)cands.push(Number(d))}};
+        if(r.amount)cands.push(r.amount);
+        try{
+          for(const [psm,h] of [['7',130],['7',200],['13',130],['8',130]]){
+            await w.setParameters({tessedit_char_whitelist:'0123456789,円',tessedit_pageseg_mode:psm});
+            const x=await w.recognize(mk(h));add(x.data.text,`psm${psm}/${h}px`);
+          }
+        }finally{await w.setParameters({tessedit_char_whitelist:'',tessedit_pageseg_mode:'3'})}
+        $('shotRaw').textContent+='\n--- 金額欄の再読み取り ---\n'+log.join('\n');
+        // 先頭の桁が欠けるのが典型的な誤りなので、いちばん桁数が多い候補（同じ桁数なら多数決）を採用
+        if(cands.length){const cnt=new Map();for(const v of cands)cnt.set(v,(cnt.get(v)||0)+1);r.amount=[...cnt.entries()].sort((a,b)=>String(b[0]).length-String(a[0]).length||b[1]-a[1])[0][0]}
       }catch(_){}
     }
     $('eType').querySelector('[data-v="expense"]').click();
@@ -405,7 +409,6 @@ function render(){
     const title=document.createElement('strong');title.textContent=(r.transaction_type==='income'?'収入':'支出')+' · '+r.category;
     left.append(title);
     if(r.memo){const memo=document.createElement('small');memo.className='memo';memo.textContent=r.memo;left.append(memo)}
-    if(r.transaction_type==='expense'&&r.card_owner){const card=document.createElement('small');card.className='cardtag';card.textContent='カード: '+r.card_owner;left.append(card)}
     const right=document.createElement('div');right.className='right';
     const amount=document.createElement('span');amount.className='amount '+r.transaction_type;amount.textContent=yen(r.amount);
     const chev=document.createElement('span');chev.className='chev';chev.textContent='›';
